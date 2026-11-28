@@ -43,5 +43,10 @@ de certificat, puis autoriser le micro. Safari n'accepte le micro que sur une pa
 
 Prérequis iPad : *Réglages › Général › Clavier › Dictée* activée.
 
-Pour un usage quotidien sans le Mac, le dossier `dist/` peut être hébergé gratuitement (GitHub Pages, Netlify,
-Cloudflare Pages), puis ajouté à l'écran d'accueil via *Partager › Sur l'écran d'accueil*.
+## En ligne
+
+L'app est publiée sur **https://etribeca.github.io/eloquence/**. Chaque `git push` sur `main` lance les tests,
+reconstruit et republie le site (`.github/workflows/deploy.yml`), en une minute environ.
+
+Sur l'iPad : ouvrir l'adresse dans Safari, puis *Partager › Sur l'écran d'accueil*. Les progrès restent dans l'iPad
+(`localStorage`) et rien n'est envoyé ailleurs.
