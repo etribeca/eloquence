@@ -3,7 +3,8 @@ import { analyzePitch, findKeyword, xpForPitch, type Feedback, type PitchResult 
 import { recordSession, uid, type BadgeDef, type Progress } from '../lib/storage.ts'
 import { normalizeWords } from '../lib/text.ts'
 import { useRecorder } from '../lib/useRecorder.ts'
-import { KIND_LABEL, TOPICS, type Topic } from '../data/topics.ts'
+import { KIND_LABEL, TOPICS } from '../data/topics.ts'
+import { TRAILER_PROMPTS } from '../data/trailers.ts'
 import { AudioReplay, Icon, RecordButton, Ring, TopBar, formatTime } from './ui.tsx'
 import { FeedbackList, Metric, Reward } from './shared.tsx'
 
@@ -11,30 +12,73 @@ interface Props {
   progress: Progress
   onProgress: (p: Progress) => void
   onBack: () => void
+  variant?: 'pitch' | 'trailer'
 }
 
-const PREP_SEC = 60
-const TALK_SEC = 60
-const MAX_SEC = 120
+interface Subject {
+  id: string
+  prompt: string
+  chip: string
+}
 
-const SLOTS = [
-  { key: 'idea', label: 'Mon idée', ph: 'en 2-3 mots' },
-  { key: 'r1', label: 'Raison 1', ph: 'une raison ou un exemple' },
-  { key: 'r2', label: 'Raison 2', ph: 'une raison ou un exemple' },
-  { key: 'end', label: 'Ma fin', ph: 'le mot-clé de ta conclusion' },
-]
+const VARIANTS = {
+  pitch: {
+    title: 'Le Pitch',
+    prep: 60,
+    talk: 60,
+    max: 120,
+    slots: [
+      { key: 'idea', label: 'Mon idée', ph: 'en 2-3 mots' },
+      { key: 'r1', label: 'Raison 1', ph: 'une raison ou un exemple' },
+      { key: 'r2', label: 'Raison 2', ph: 'une raison ou un exemple' },
+      { key: 'end', label: 'Ma fin', ph: 'le mot-clé de ta conclusion' },
+    ],
+    subjects: TOPICS.map((t) => ({ id: t.id, prompt: t.prompt, chip: KIND_LABEL[t.kind] })) as Subject[],
+    method: [
+      ['Prépare', ' : une idée, deux raisons, une fin. Juste des mots-clés.'],
+      ['Parle', ' environ une minute. Tes mots-clés s’allument quand tu les dis.'],
+      ['Respire', ' entre chaque partie : une pause, c’est un signe de confiance.'],
+    ],
+    cta: 'Touche pour parler',
+  },
+  trailer: {
+    title: 'Bande-annonce',
+    prep: 30,
+    talk: 30,
+    max: 60,
+    slots: [
+      { key: 'hero', label: 'Le héros', ph: 'qui est-ce ?' },
+      { key: 'problem', label: 'Le problème', ph: 'ce qui lui tombe dessus' },
+      { key: 'twist', label: 'Le suspense', ph: 'la question qui reste' },
+    ],
+    subjects: TRAILER_PROMPTS.map((t) => ({ id: t.id, prompt: t.prompt, chip: t.kind === 'invente' ? 'À inventer' : 'Ta préférée' })) as Subject[],
+    method: [
+      ['Trois temps', ' : le héros, le problème, le suspense. Note un mot-clé pour chacun.'],
+      ['Voix off', ' : grave, posée, avec des silences entre les plans. « Dans un monde… »'],
+      ['Finis en suspens', ' : une question, un mystère. Donne envie de voir la suite.'],
+    ],
+    cta: 'Touche pour la voix off',
+  },
+}
 
-function randomTopic(exclude?: string): Topic {
-  const pool = TOPICS.filter((t) => t.id !== exclude)
+function randomSubject(list: Subject[], exclude?: string): Subject {
+  const pool = list.filter((t) => t.id !== exclude)
   return pool[Math.floor(Math.random() * pool.length)]
 }
 
 type Phase = 'topic' | 'prep' | 'talk' | 'result'
 
-export function Pitch({ progress, onProgress, onBack }: Props) {
-  const [topic, setTopic] = useState<Topic>(() => randomTopic())
+export function Pitch({ progress, onProgress, onBack, variant = 'pitch' }: Props) {
+  const V = VARIANTS[variant]
+  const SLOTS = V.slots
+  const PREP_SEC = V.prep
+  const TALK_SEC = V.talk
+  const MAX_SEC = V.max
+  const randomTopic = (exclude?: string) => randomSubject(V.subjects, exclude)
+  const blank = () => SLOTS.map(() => '')
+  const [topic, setTopic] = useState<Subject>(() => randomTopic())
   const [phase, setPhase] = useState<Phase>('topic')
-  const [plan, setPlan] = useState<string[]>(['', '', '', ''])
+  const [plan, setPlan] = useState<string[]>(blank)
   const [prepLeft, setPrepLeft] = useState(PREP_SEC)
   const [result, setResult] = useState<{ r: PitchResult; audioUrl: string | null; xp: number; badges: BadgeDef[] } | null>(null)
   const settings = progress.settings
@@ -72,12 +116,13 @@ export function Pitch({ progress, onProgress, onBack }: Props) {
       rec.setError('Je n’ai presque rien entendu. Rapproche-toi du micro et réessaie.')
       return
     }
-    const xp = xpForPitch(r)
+    const xp = xpForPitch(r) + (variant === 'trailer' && r.wpm <= 155 && (r.pauses ?? 0) >= 3 ? 10 : 0)
     const said = r.ideas.filter((i) => i.said).length
+    const allInOrder = r.ideas.length === SLOTS.length && said === r.ideas.length && r.inOrder
     const { progress: next, newBadges } = recordSession(progress, {
       id: uid(),
       date: new Date().toISOString(),
-      type: 'pitch',
+      type: variant,
       refId: topic.id,
       title: topic.prompt,
       wpm: r.wpm,
@@ -87,7 +132,7 @@ export function Pitch({ progress, onProgress, onBack }: Props) {
       fillers: r.fillerTotal,
       ideas: { said, total: r.ideas.length, inOrder: r.inOrder },
       xp,
-    })
+    }, variant === 'trailer' && allInOrder ? ['teaser'] : [])
     onProgress(next)
     setResult({ r, audioUrl: out.audioUrl, xp, badges: newBadges })
     setPhase('result')
@@ -95,7 +140,7 @@ export function Pitch({ progress, onProgress, onBack }: Props) {
 
   function restart(newTopic: boolean) {
     if (newTopic) setTopic(randomTopic(topic.id))
-    setPlan(['', '', '', ''])
+    setPlan(blank())
     setPrepLeft(PREP_SEC)
     setResult(null)
     setPhase('topic')
@@ -107,7 +152,7 @@ export function Pitch({ progress, onProgress, onBack }: Props) {
         rec.cancel()
         onBack()
       }}
-      title="Le Pitch"
+      title={V.title}
     />
   )
 
@@ -116,16 +161,16 @@ export function Pitch({ progress, onProgress, onBack }: Props) {
       <div className="screen pitch">
         {header}
         <div className="pitch-topic">
-          <span className="chip">{KIND_LABEL[topic.kind]}</span>
+          <span className="chip">{topic.chip}</span>
           <h2 className="topic-text">{topic.prompt}</h2>
           <button className="btn btn-ghost btn-small" onClick={() => setTopic(randomTopic(topic.id))}>
             <Icon name="refresh" size={18} /> Autre sujet
           </button>
         </div>
         <ol className="method">
-          <li><b>Prépare</b> : une idée, deux raisons, une fin. Juste des mots-clés.</li>
-          <li><b>Parle</b> environ une minute. Tes mots-clés s’allument quand tu les dis.</li>
-          <li><b>Respire</b> entre chaque partie : une pause, c’est un signe de confiance.</li>
+          {V.method.map(([b, rest]) => (
+            <li key={b}><b>{b}</b>{rest}</li>
+          ))}
         </ol>
         <div className="actions">
           <button className="btn btn-primary btn-big" onClick={() => setPhase('prep')}>
@@ -181,7 +226,7 @@ export function Pitch({ progress, onProgress, onBack }: Props) {
       <div className="screen pitch">
         {header}
         <h2 className="topic-text topic-small center">{topic.prompt}</h2>
-        <div className="cue-cards">
+        <div className={`cue-cards cue-cards-${SLOTS.length}`}>
           {SLOTS.map((s, i) => {
             const kw = plan[i].trim()
             const said = kw && rec.phase === 'recording' && findKeyword(kw, heardLive) >= 0
@@ -197,11 +242,11 @@ export function Pitch({ progress, onProgress, onBack }: Props) {
         <div className="talk-center">
           <Ring value={t / TALK_SEC} size={150} tone={t > TALK_SEC ? 'gold' : 'pink'}>
             <b>{formatTime(t)}</b>
-            <small>{t > TALK_SEC ? 'conclus !' : 'sur 1:00'}</small>
+            <small>{t > TALK_SEC ? 'conclus !' : `sur ${formatTime(TALK_SEC)}`}</small>
           </Ring>
         </div>
         <footer className="dock dock-center">
-          <RecordButton phase={rec.phase} count={rec.count} level={rec.level} onStart={rec.start} onStop={() => void handleStop()} label="Touche pour parler" />
+          <RecordButton phase={rec.phase} count={rec.count} level={rec.level} onStart={rec.start} onStop={() => void handleStop()} label={V.cta} />
         </footer>
         {rec.error && (
           <div className="toast" role="alert" onClick={() => rec.setError(null)}>
@@ -233,9 +278,18 @@ export function Pitch({ progress, onProgress, onBack }: Props) {
       title: `${r.fillerTotal} mot${r.fillerTotal > 1 ? 's' : ''} tic${r.fillerTotal > 1 ? 's' : ''}`,
       text: `Surtout : ${r.fillers.slice(0, 3).map((f) => `« ${f.word} » ×${f.count}`).join(', ')}. Remplace-les par une petite pause silencieuse.`,
     })
-  if (r.wpm > 185) fb.push({ tone: 'work', title: 'Ça va très vite', text: 'Ton cerveau va plus vite que ta bouche ! Une pause à chaque idée laisse le temps à l’auditeur.' })
-  else if (r.wpm >= 120) fb.push({ tone: 'great', title: 'Bon débit', text: 'On te suit facilement.' })
-  if (r.durationSec < 30) fb.push({ tone: 'good', title: 'Un peu court', text: 'Essaie de développer chaque raison avec un exemple.' })
+  if (variant === 'trailer') {
+    if (r.wpm <= 155 && (r.pauses ?? 0) >= 3)
+      fb.push({ tone: 'great', title: 'Voix de bande-annonce', text: 'Posée, avec des silences entre les plans : on y est, au cinéma.' })
+    else if (r.wpm > 170)
+      fb.push({ tone: 'work', title: 'Trop pressée pour un trailer', text: 'Une bande-annonce prend son temps. Une phrase, un silence, une phrase. Laisse planer.' })
+    else fb.push({ tone: 'good', title: 'Ajoute des silences', text: 'Entre le héros, le problème et le suspense, marque une vraie pause : c’est le « plan » suivant.' })
+    if (r.durationSec < 18) fb.push({ tone: 'good', title: 'Un peu court', text: 'Prends tes 30 secondes : décris un détail qui donne envie.' })
+  } else {
+    if (r.wpm > 185) fb.push({ tone: 'work', title: 'Ça va très vite', text: 'Ton cerveau va plus vite que ta bouche ! Une pause à chaque idée laisse le temps à l’auditeur.' })
+    else if (r.wpm >= 120) fb.push({ tone: 'great', title: 'Bon débit', text: 'On te suit facilement.' })
+    if (r.durationSec < 30) fb.push({ tone: 'good', title: 'Un peu court', text: 'Essaie de développer chaque raison avec un exemple.' })
+  }
 
   return (
     <div className="screen pitch">

@@ -11,6 +11,13 @@ export type Screen =
   | { name: 'reading'; id: string }
   | { name: 'twisters' }
   | { name: 'pitch' }
+  | { name: 'vario' }
+  | { name: 'mirror' }
+  | { name: 'dub' }
+  | { name: 'minute' }
+  | { name: 'taboo' }
+  | { name: 'trailer' }
+  | { name: 'emotions' }
   | { name: 'progress' }
   | { name: 'settings' }
 
@@ -31,6 +38,43 @@ const TIPS = [
   'Deux minutes par jour valent mieux qu’une heure le dimanche.',
   'Sourire en parlant rend la voix plus claire. Essaie !',
   'Pense à la fin de ta phrase avant de la commencer.',
+]
+
+type ModeScreen = 'library' | 'twisters' | 'vario' | 'dub' | 'emotions' | 'pitch' | 'trailer' | 'mirror' | 'minute' | 'taboo'
+
+const GROUPS: {
+  title: string
+  sub: string
+  modes: { screen: ModeScreen; name: string; desc: string; icon: Parameters<typeof Icon>[0]['name']; tone: 'pink' | 'cyan' | 'gold' | 'violet' }[]
+}[] = [
+  {
+    title: 'Lire et articuler',
+    sub: 'Le débit, la clarté',
+    modes: [
+      { screen: 'library', name: 'Lecture rythmée', desc: 'Lis des scènes à voix haute avec le guide lumineux. Débit, clarté, pauses.', icon: 'book', tone: 'pink' },
+      { screen: 'vario', name: 'Vario Speed', desc: 'Lent, normal, rapide : change de vitesse sur commande, sans perdre un mot.', icon: 'gauge', tone: 'cyan' },
+      { screen: 'twisters', name: 'Virelangues', desc: '', icon: 'tongue', tone: 'violet' },
+    ],
+  },
+  {
+    title: 'Jouer la scène',
+    sub: 'Le rythme, l’émotion',
+    modes: [
+      { screen: 'dub', name: 'Doublage', desc: 'Double un personnage face à l’iPad. Chaque réplique a son temps, comme au studio.', icon: 'clap', tone: 'pink' },
+      { screen: 'emotions', name: 'Cinq émotions', desc: 'Une même réplique en joie, colère, tristesse… Ta voix doit changer pour de vrai.', icon: 'masks', tone: 'gold' },
+      { screen: 'trailer', name: 'Bande-annonce', desc: '30 secondes de voix off : le héros, le problème, le suspense.', icon: 'film', tone: 'violet' },
+    ],
+  },
+  {
+    title: 'Parler librement',
+    sub: 'Organiser ses idées',
+    modes: [
+      { screen: 'pitch', name: 'Le Pitch', desc: 'Un sujet, une minute pour préparer, une minute pour convaincre.', icon: 'bulb', tone: 'gold' },
+      { screen: 'mirror', name: 'Le Miroir', desc: 'Parle librement : deux choses qui vont bien, une seule à travailler.', icon: 'mirror', tone: 'cyan' },
+      { screen: 'minute', name: 'Une minute chrono', desc: '60 secondes sans t’arrêter, sans te répéter, sans sprinter.', icon: 'timer', tone: 'pink' },
+      { screen: 'taboo', name: 'Mot interdit', desc: 'Fais deviner un mot sans dire les mots barrés. Buzz !', icon: 'ban', tone: 'violet' },
+    ],
+  },
 ]
 
 export function dailyText(date = new Date()) {
@@ -95,23 +139,23 @@ export function Home({ progress, go }: { progress: Progress; go: Go }) {
         </span>
       </button>
 
-      <section className="modes">
-        <button className="mode mode-read" onClick={() => go({ name: 'library' })}>
-          <span className="mode-icon"><Icon name="book" size={28} /></span>
-          <span className="mode-name">Lecture rythmée</span>
-          <span className="mode-desc">Lis des scènes à voix haute avec le guide lumineux. Débit, clarté, pauses.</span>
-        </button>
-        <button className="mode mode-twist" onClick={() => go({ name: 'twisters' })}>
-          <span className="mode-icon"><Icon name="tongue" size={28} /></span>
-          <span className="mode-name">Virelangues</span>
-          <span className="mode-desc">« {twister.text} »</span>
-        </button>
-        <button className="mode mode-pitch" onClick={() => go({ name: 'pitch' })}>
-          <span className="mode-icon"><Icon name="bulb" size={28} /></span>
-          <span className="mode-name">Le Pitch</span>
-          <span className="mode-desc">Un sujet, une minute pour préparer, une minute pour convaincre.</span>
-        </button>
-      </section>
+      {GROUPS.map((g) => (
+        <section key={g.title} className="mode-group">
+          <div className="group-head">
+            <h2>{g.title}</h2>
+            <span>{g.sub}</span>
+          </div>
+          <div className="modes">
+            {g.modes.map((m) => (
+              <button key={m.screen} className={`mode mode-${m.tone}`} onClick={() => go({ name: m.screen } as Screen)}>
+                <span className="mode-icon"><Icon name={m.icon} size={26} /></span>
+                <span className="mode-name">{m.name}</span>
+                <span className={`mode-desc ${m.screen === 'twisters' ? 'is-quote' : ''}`}>{m.screen === 'twisters' ? `« ${twister.text} »` : m.desc}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
 
       <aside className="tip">
         <span className="tip-label">Conseil du coach</span>

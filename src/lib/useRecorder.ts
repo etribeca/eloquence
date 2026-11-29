@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Mic } from './audio.ts'
 import { Recognizer, speechRecognitionSupported, type SpeechErrorKind } from './speech.ts'
 import type { Timing } from './analysis.ts'
+import type { Frame } from './voice.ts'
 
 export type RecPhase = 'idle' | 'countdown' | 'recording' | 'processing'
 
@@ -10,12 +11,18 @@ export interface RecordingOutput {
   timing: Timing
   audioUrl: string | null
   recognition: boolean
+  /** Texte entendu au fil du temps (horloge performance, ms). */
+  samples: { t: number; text: string }[]
+  /** Analyse du micro image par image (vide sans micro). */
+  frames: Frame[]
 }
 
 interface Options {
   countdown?: number
   audio: boolean
   record: boolean
+  /** Voix brute (sans gain automatique) pour mesurer les nuances de volume. */
+  raw?: boolean
   /** Appelé si la dictée et le micro se gênent : on coupe l'analyse audio. */
   onAudioConflict?: () => void
 }
@@ -106,7 +113,7 @@ export function useRecorder(opts: Options) {
     if (audio || record || !recognition) {
       const ctx = Mic.createContext()
       if (ctx && navigator.mediaDevices && "getUserMedia" in navigator.mediaDevices) {
-        const mic = new Mic(ctx)
+        const mic = new Mic(ctx, { raw: optsRef.current.raw })
         micRef.current = mic
         mic.start(record).catch(() => {
           micRef.current = null
@@ -142,8 +149,9 @@ export function useRecorder(opts: Options) {
     const firstResultAt = rec?.firstResultAt ?? 0
     const [text, micResult] = await Promise.all([
       rec ? rec.stop() : Promise.resolve(''),
-      mic ? mic.stop() : Promise.resolve({ stats: null, audioUrl: null }),
+      mic ? mic.stop() : Promise.resolve({ stats: null, audioUrl: null, frames: [] }),
     ])
+    const samples = rec?.samples ?? []
     const lastResultAt = rec?.lastResultAt ?? 0
     clearTimers()
     recRef.current = null
@@ -155,6 +163,8 @@ export function useRecorder(opts: Options) {
       transcript: text,
       recognition,
       audioUrl: micResult.audioUrl,
+      samples,
+      frames: micResult.frames,
       timing: {
         startedAt: startedAt.current,
         stoppedAt,
@@ -177,5 +187,10 @@ export function useRecorder(opts: Options) {
 
   useEffect(() => () => cancel(), [cancel])
 
-  return { phase, count, transcript, elapsed, level, error, recognition, start, stop, cancel, setError }
+  /** Silence en cours (ms) mesuré par le micro, ou null si le micro est absent. */
+  const silence = useCallback((): number | null => (micRef.current?.ready ? micRef.current.silenceMs() : null), [])
+  /** Instant du « Go » (horloge performance). */
+  const startedAtMs = useCallback(() => startedAt.current, [])
+
+  return { phase, count, transcript, elapsed, level, error, recognition, start, stop, cancel, setError, silence, startedAtMs }
 }

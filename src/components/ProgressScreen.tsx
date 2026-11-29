@@ -91,7 +91,18 @@ function LineChart({ points, domain, band, unit, format }: {
 }
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
-const TYPE_LABEL: Record<SessionRecord['type'], string> = { reading: 'Lecture', twister: 'Virelangue', pitch: 'Pitch' }
+const TYPE_LABEL: Record<SessionRecord['type'], string> = {
+  reading: 'Lecture',
+  twister: 'Virelangue',
+  pitch: 'Pitch',
+  vario: 'Vario',
+  mirror: 'Miroir',
+  dub: 'Doublage',
+  minute: 'Minute',
+  taboo: 'Mot interdit',
+  trailer: 'Bande-annonce',
+  emotions: 'Émotions',
+}
 
 export function ProgressScreen({ progress, onBack }: { progress: Progress; onBack: () => void }) {
   const readings = progress.sessions.filter((s) => s.type === 'reading').slice(-20)
@@ -166,7 +177,7 @@ export function ProgressScreen({ progress, onBack }: { progress: Progress; onBac
           </div>
           <table className="history">
             <thead>
-              <tr><th>Date</th><th>Exercice</th><th>Débit</th><th>Clarté</th><th>XP</th></tr>
+              <tr><th>Date</th><th>Exercice</th><th>Débit</th><th>Résultat</th><th>XP</th></tr>
             </thead>
             <tbody>
               {[...progress.sessions].reverse().slice(0, 15).map((s) => (
@@ -174,7 +185,7 @@ export function ProgressScreen({ progress, onBack }: { progress: Progress; onBac
                   <td>{fmtDate(s.date)}</td>
                   <td><span className="history-type">{TYPE_LABEL[s.type]}</span> {s.title}</td>
                   <td>{s.wpm ?? '—'}</td>
-                  <td>{s.clarity !== null ? `${Math.round(s.clarity * 100)} %` : s.ideas ? `${s.ideas.said}/${s.ideas.total} idées` : '—'}</td>
+                  <td>{s.detail ?? (s.clarity !== null ? `${Math.round(s.clarity * 100)} %` : s.ideas ? `${s.ideas.said}/${s.ideas.total} idées` : '—')}</td>
                   <td>+{s.xp}</td>
                 </tr>
               ))}

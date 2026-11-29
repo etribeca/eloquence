@@ -1,49 +1,25 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { WordStatus } from '../lib/align.ts'
 import type { Feedback } from '../lib/analysis.ts'
 import { rankFor, type BadgeDef } from '../lib/storage.ts'
 import type { Word } from '../lib/text.ts'
 import { speak } from '../lib/speech.ts'
 
-// --- Guide lumineux : à quel moment chaque mot devrait être lu. ---
-
-export function pacerSchedule(words: Word[], wpm: number): number[] {
-  const total = (words.length * 60) / wpm
-  const pauseTotal = words.reduce((a, w) => a + w.pauseAfter, 0)
-  const budget = Math.max(total - pauseTotal, words.length * 0.2)
-  const weights = words.map((w) => 0.55 + 0.065 * w.display.replace(/[^\p{L}]/gu, '').length)
-  const sumW = weights.reduce((a, b) => a + b, 0)
-  const times: number[] = []
-  let t = 0
-  words.forEach((w, i) => {
-    times.push(t)
-    t += (budget * weights[i]) / sumW + w.pauseAfter
-  })
-  times.push(t)
-  return times
-}
-
-export function pacerIndexAt(schedule: number[], t: number): number {
-  let lo = 0
-  let hi = schedule.length - 2
-  if (t < 0) return -1
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1
-    if (schedule[mid] <= t) lo = mid
-    else hi = mid - 1
-  }
-  return lo
-}
+export { pacerIndexAt, pacerSchedule } from '../lib/pacer.ts'
 
 // --- Affichage du texte ---
 
-export function TextView({ words, mode, position = -1, pacer = -1, status, size = 'lg' }: {
+export function TextView({ words, mode, position = -1, pacer = -1, status, size = 'lg', before, after, wordClass }: {
   words: Word[]
   mode: 'preview' | 'live' | 'result'
   position?: number
   pacer?: number
   status?: WordStatus[]
   size?: 'lg' | 'xl'
+  /** Repères affichés avant / après certains mots (vitesses, pauses…). */
+  before?: Record<number, ReactNode>
+  after?: Record<number, ReactNode>
+  wordClass?: (i: number) => string
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const focus = Math.max(position, pacer)
@@ -73,9 +49,11 @@ export function TextView({ words, mode, position = -1, pacer = -1, status, size 
           cls += ' w-' + status[i]
         }
         if (!w.scored) cls += ' w-name'
+        if (wordClass) cls += ' ' + wordClass(i)
         const tappable = mode === 'result' && status && (status[i] === 'missed' || status[i] === 'approx')
         return (
           <span key={i}>
+            {before?.[i]}
             <span
               data-i={i}
               className={cls}
@@ -84,7 +62,8 @@ export function TextView({ words, mode, position = -1, pacer = -1, status, size 
             >
               {w.display}
             </span>
-            {w.breathAfter && <span className="breath" aria-label="souffle" />}{' '}
+            {w.breathAfter && <span className="breath" aria-label="souffle" />}
+            {after?.[i]}{' '}
           </span>
         )
       })}
@@ -94,13 +73,14 @@ export function TextView({ words, mode, position = -1, pacer = -1, status, size 
 
 // --- Jauge de vitesse ---
 
-export function SpeedMeter({ wpm, target }: { wpm: number | null; target: number }) {
+export function SpeedMeter({ wpm, target, zone }: { wpm: number | null; target: number; zone?: [number, number] }) {
   const min = 60
   const max = 260
   const x = (v: number) => ((Math.max(min, Math.min(max, v)) - min) / (max - min)) * 100
-  const zoneA = x(target - 20)
-  const zoneB = x(target + 18)
-  const state = wpm === null ? 'wait' : wpm > target + 18 ? 'fast' : wpm < target - 20 ? 'slow' : 'ok'
+  const [lo, hi] = zone ?? [target - 20, target + 18]
+  const zoneA = x(lo)
+  const zoneB = x(hi)
+  const state = wpm === null ? 'wait' : wpm > hi ? 'fast' : wpm < lo ? 'slow' : 'ok'
   const label =
     state === 'wait' ? 'J’écoute…' : state === 'fast' ? 'Ralentis' : state === 'slow' ? 'Tu peux accélérer' : 'Parfait'
   return (
@@ -115,7 +95,7 @@ export function SpeedMeter({ wpm, target }: { wpm: number | null; target: number
       </div>
       <div className="speed-ends">
         <span>tortue</span>
-        <span>zone idéale</span>
+        <span>{zone ? 'zone visée' : 'zone idéale'}</span>
         <span>fusée</span>
       </div>
     </div>
@@ -185,4 +165,40 @@ export function Reward({ xp, totalXp, badges }: { xp: number; totalXp: number; b
       )}
     </div>
   )
+}
+
+// --- Étoiles ---
+
+export function Stars({ n, max = 3, size = 'md' }: { n: number; max?: number; size?: 'md' | 'lg' }) {
+  return (
+    <span className={`stars stars-${size}`} aria-label={`${n} étoile${n > 1 ? 's' : ''} sur ${max}`}>
+      {Array.from({ length: max }, (_, k) => (
+        <i key={k} className={k < n ? 'on' : ''}>★</i>
+      ))}
+    </span>
+  )
+}
+
+/** Petit bip (ou buzz) joué par Web Audio, sans fichier son. */
+let beepCtx: AudioContext | null = null
+export function primeBeep() {
+  if (beepCtx) return
+  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  if (Ctor) beepCtx = new Ctor()
+  void beepCtx?.resume()
+}
+export function beep(kind: 'buzz' | 'ding' = 'ding') {
+  const ctx = beepCtx
+  if (!ctx) return
+  const o = ctx.createOscillator()
+  const g = ctx.createGain()
+  o.type = kind === 'buzz' ? 'square' : 'sine'
+  o.frequency.value = kind === 'buzz' ? 150 : 880
+  const t = ctx.currentTime
+  g.gain.setValueAtTime(0.0001, t)
+  g.gain.exponentialRampToValueAtTime(kind === 'buzz' ? 0.12 : 0.15, t + 0.01)
+  g.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'buzz' ? 0.35 : 0.25))
+  o.connect(g).connect(ctx.destination)
+  o.start(t)
+  o.stop(t + 0.4)
 }

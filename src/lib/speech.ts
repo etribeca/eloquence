@@ -29,6 +29,8 @@ export class Recognizer {
   private restarts = 0
   firstResultAt = 0
   lastResultAt = 0
+  /** Texte entendu au fil du temps, pour dater les mots après coup. */
+  samples: { t: number; text: string }[] = []
   private cb: RecognizerCallbacks
 
   constructor(cb: RecognizerCallbacks) {
@@ -47,6 +49,7 @@ export class Recognizer {
     this.firstResultAt = 0
     this.lastResultAt = 0
     this.restarts = 0
+    this.samples = []
     this.spawn()
   }
 
@@ -56,6 +59,7 @@ export class Recognizer {
     this.session = ''
     this.firstResultAt = 0
     this.lastResultAt = 0
+    this.samples = []
     this.baselineSession = true
   }
 
@@ -86,6 +90,8 @@ export class Recognizer {
       if (this.session) {
         if (!this.firstResultAt) this.firstResultAt = now
         this.lastResultAt = now
+        const text = this.text
+        if (this.samples[this.samples.length - 1]?.text !== text) this.samples.push({ t: now, text })
       }
       this.cb.onText(this.text)
     }
@@ -163,31 +169,54 @@ export class Recognizer {
 
 // --- Synthèse vocale : pour écouter un mot ou un modèle de lecture. ---
 
-let cachedVoice: SpeechSynthesisVoice | null | undefined
+export type VoiceKind = 'default' | 'grave' | 'aigu'
 
-function frenchVoice(): SpeechSynthesisVoice | null {
-  if (cachedVoice !== undefined && cachedVoice !== null) return cachedVoice
+const cachedVoices: Partial<Record<VoiceKind, SpeechSynthesisVoice | null>> = {}
+
+function frenchVoice(kind: VoiceKind = 'default'): SpeechSynthesisVoice | null {
+  const cached = cachedVoices[kind]
+  if (cached) return cached
   const voices = window.speechSynthesis?.getVoices() ?? []
   const fr = voices.filter((v) => v.lang?.toLowerCase().startsWith('fr'))
-  cachedVoice =
-    fr.find((v) => /fr-FR/i.test(v.lang) && /premium|enhanced|amélie|thomas|audrey|aurélie/i.test(v.name)) ??
-    fr.find((v) => /fr-FR/i.test(v.lang)) ??
-    fr[0] ??
-    null
-  return cachedVoice
+  const frFR = fr.filter((v) => /fr-FR/i.test(v.lang))
+  const pick = (re: RegExp) => frFR.find((v) => re.test(v.name)) ?? fr.find((v) => re.test(v.name))
+  const male = /thomas|daniel|nicolas|jacques|henri|paul|grandpa|eddy|reed|rocko/i
+  const female = /amélie|amelie|audrey|aurélie|aurelie|marie|julie|céline|celine|virginie|flo|sandy|shelley/i
+  const voice =
+    kind === 'grave'
+      ? pick(male)
+      : kind === 'aigu'
+        ? pick(female)
+        : frFR.find((v) => /premium|enhanced|amélie|thomas|audrey|aurélie/i.test(v.name))
+  cachedVoices[kind] = voice ?? frFR[0] ?? fr[0] ?? null
+  return cachedVoices[kind] ?? null
+}
+
+/**
+ * iOS n'accepte la synthèse vocale qu'après un premier essai pendant un tap :
+ * on prononce un blanc silencieux pour la débloquer.
+ */
+export function unlockSpeech() {
+  if (!speechSynthesisSupported()) return
+  const u = new SpeechSynthesisUtterance(' ')
+  u.volume = 0
+  window.speechSynthesis.speak(u)
 }
 
 export function speechSynthesisSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window
 }
 
-export function speak(text: string, rate = 0.9, onEnd?: () => void) {
+export function speak(text: string, rate = 0.9, onEnd?: () => void, kind: VoiceKind = 'default') {
   if (!speechSynthesisSupported()) return
   window.speechSynthesis.cancel()
   const u = new SpeechSynthesisUtterance(text)
   u.lang = 'fr-FR'
   u.rate = rate
-  const v = frenchVoice()
+  // Si une seule voix est disponible, on la rend plus grave ou plus aiguë.
+  if (kind === 'grave') u.pitch = 0.85
+  if (kind === 'aigu') u.pitch = 1.15
+  const v = frenchVoice(kind)
   if (v) u.voice = v
   if (onEnd) {
     u.onend = onEnd

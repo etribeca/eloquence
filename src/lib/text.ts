@@ -223,3 +223,12 @@ export const OK_THRESHOLD = 0.85
 export function countWords(text: string): number {
   return normalizeWords(text).length
 }
+
+/** Nombre approximatif de syllabes prononcées (groupes de voyelles, e muet final). */
+export function countSyllables(word: string): number {
+  const w = word.toLowerCase()
+  const groups = w.match(/[aeiouyàâäéèêëîïôöùûüÿœæ]+/g)
+  let n = groups ? groups.length : 0
+  if (n > 1 && /[^aeiouyàâäéèêëîïôöùûüÿ]es?$/.test(w)) n--
+  return n
+}

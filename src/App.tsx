@@ -6,6 +6,12 @@ import { Onboarding } from './components/Onboarding.tsx'
 import { Reading } from './components/Reading.tsx'
 import { Twisters } from './components/Twisters.tsx'
 import { Pitch } from './components/Pitch.tsx'
+import { Vario } from './components/Vario.tsx'
+import { Mirror } from './components/Mirror.tsx'
+import { Dubbing } from './components/Dubbing.tsx'
+import { Minute } from './components/Minute.tsx'
+import { Taboo } from './components/Taboo.tsx'
+import { Emotions } from './components/Emotions.tsx'
 import { ProgressScreen } from './components/ProgressScreen.tsx'
 import { Settings } from './components/Settings.tsx'
 
@@ -52,7 +58,21 @@ export function App() {
     case 'twisters':
       return <Twisters progress={progress} onProgress={update} onBack={home} />
     case 'pitch':
-      return <Pitch progress={progress} onProgress={update} onBack={home} />
+      return <Pitch key="pitch" progress={progress} onProgress={update} onBack={home} />
+    case 'trailer':
+      return <Pitch key="trailer" variant="trailer" progress={progress} onProgress={update} onBack={home} />
+    case 'vario':
+      return <Vario progress={progress} onProgress={update} onBack={home} />
+    case 'mirror':
+      return <Mirror progress={progress} onProgress={update} onBack={home} />
+    case 'dub':
+      return <Dubbing progress={progress} onProgress={update} onBack={home} />
+    case 'minute':
+      return <Minute progress={progress} onProgress={update} onBack={home} />
+    case 'taboo':
+      return <Taboo progress={progress} onProgress={update} onBack={home} />
+    case 'emotions':
+      return <Emotions progress={progress} onProgress={update} onBack={home} />
     case 'progress':
       return <ProgressScreen progress={progress} onBack={home} />
     case 'settings':

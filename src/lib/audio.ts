@@ -1,5 +1,7 @@
-// Micro : niveau sonore, détection des pauses et enregistrement pour la réécoute.
-// Tout reste dans l'iPad : rien n'est envoyé nulle part.
+// Micro : niveau sonore, détection des pauses, hauteur de voix et enregistrement
+// pour la réécoute. Tout reste dans l'iPad : rien n'est envoyé nulle part.
+
+import { detectPitch, FRAME_MS, type Frame } from './voice.ts'
 
 export interface VoiceStats {
   /** Instant de la première et de la dernière voix détectées (ms, horloge performance). */
@@ -13,9 +15,19 @@ export interface VoiceStats {
 export interface MicResult {
   stats: VoiceStats | null
   audioUrl: string | null
+  /** Volume, voix et hauteur image par image (40 ms). */
+  frames: Frame[]
 }
 
-const FRAME_MS = 40
+export interface MicOptions {
+  /**
+   * Voix brute : sans gain automatique ni réduction de bruit, pour que
+   * les écarts de volume (chuchoter, crier) restent mesurables.
+   */
+  raw?: boolean
+}
+
+const MAX_FRAMES = (5 * 60 * 1000) / FRAME_MS
 const MIN_PAUSE_MS = 450
 const HANGOVER_MS = 160
 
@@ -35,14 +47,17 @@ export class Mic {
   private lastLoudAt = 0
   private silenceStart = 0
   private stats: VoiceStats = { firstVoiceAt: 0, lastVoiceAt: 0, pauses: [], voicedMs: 0 }
+  private frames: Frame[] = []
+  private opts: MicOptions
 
   /** Niveau courant, de 0 à 1, pour l'animation. */
   level = 0
   ready = false
 
   /** Le contexte audio doit être créé pendant le tap (règle d'iOS). */
-  constructor(ctx: AudioContext) {
+  constructor(ctx: AudioContext, opts: MicOptions = {}) {
     this.ctx = ctx
+    this.opts = opts
   }
 
   static createContext(): AudioContext | null {
@@ -55,11 +70,11 @@ export class Mic {
 
   async start(record: boolean): Promise<void> {
     this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      audio: { echoCancellation: true, noiseSuppression: !this.opts.raw, autoGainControl: !this.opts.raw },
     })
     const source = this.ctx.createMediaStreamSource(this.stream)
     this.analyser = this.ctx.createAnalyser()
-    this.analyser.fftSize = 1024
+    this.analyser.fftSize = 2048
     source.connect(this.analyser)
     this.buffer = new Float32Array(this.analyser.fftSize)
     this.timer = window.setInterval(() => this.tick(), FRAME_MS)
@@ -84,6 +99,7 @@ export class Mic {
       this.noiseFloor = sorted[Math.floor(sorted.length * 0.6)]
     }
     this.stats = { firstVoiceAt: 0, lastVoiceAt: 0, pauses: [], voicedMs: 0 }
+    this.frames = []
     this.speaking = false
     this.measuring = true
     try {
@@ -110,6 +126,14 @@ export class Mic {
     const now = performance.now()
     const threshold = Math.max(this.noiseFloor * 2.6, 0.012)
     const loud = rms > threshold
+    if (this.frames.length < MAX_FRAMES) {
+      this.frames.push({
+        t: now,
+        db: 20 * Math.log10(rms + 1e-9),
+        voiced: loud,
+        f0: loud ? detectPitch(this.buffer, this.ctx.sampleRate) : 0,
+      })
+    }
     if (loud) {
       this.lastLoudAt = now
       if (!this.speaking) {
@@ -126,6 +150,12 @@ export class Mic {
       this.speaking = false
       this.silenceStart = this.lastLoudAt
     }
+  }
+
+  /** Durée du silence en cours (ms), une fois qu'on a commencé à parler. */
+  silenceMs(): number {
+    if (!this.measuring || !this.stats.firstVoiceAt || this.speaking) return 0
+    return performance.now() - this.lastLoudAt
   }
 
   async stop(): Promise<MicResult> {
@@ -148,7 +178,7 @@ export class Mic {
       })
     }
     this.release()
-    return { stats: this.stats.firstVoiceAt ? this.stats : null, audioUrl }
+    return { stats: this.stats.firstVoiceAt ? this.stats : null, audioUrl, frames: this.frames }
   }
 
   release() {

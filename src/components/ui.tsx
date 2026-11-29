@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 type IconName =
   | 'back' | 'mic' | 'stop' | 'play' | 'pause' | 'speaker' | 'flame' | 'gear' | 'chart'
   | 'book' | 'tongue' | 'bulb' | 'refresh' | 'check' | 'close' | 'arrow' | 'lock' | 'wave'
+  | 'gauge' | 'mirror' | 'clap' | 'masks' | 'timer' | 'ban' | 'film'
 
 const PATHS: Record<IconName, ReactNode> = {
   back: <path d="M15 5l-7 7 7 7" />,
@@ -43,6 +44,33 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   wave: <path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10M21 12h0" />,
+  gauge: <path d="M4.5 17a8.5 8.5 0 1 1 15 0M12 14.5l4-5M12 14.5a1 1 0 1 0 0 .01" />,
+  mirror: (
+    <>
+      <ellipse cx="12" cy="10" rx="6" ry="7.5" />
+      <path d="M12 17.5V21M9 21h6M9.5 6.5a3.5 3.5 0 0 0-1.5 3" />
+    </>
+  ),
+  clap: <path d="M4 10h16v9.5H4zM4 10l1.2-4.6L19 2.8l.9 3.6L4 10zM9 4.6l2 3.9M14 3.5l2 3.9" />,
+  masks: <path d="M3.5 5c3 1.2 6 1.2 9 0v6a4.5 4.5 0 0 1-9 0zM6.5 9.5h.01M9.5 9.5h.01M6.5 12.5c1 .8 2 .8 3 0M14.5 8.5c2.4.6 4.3.3 6-.6v5.6a4.5 4.5 0 0 1-7.6 3.2M16.5 12h.01M19 11.6h.01M16.4 15.2c.8-.6 1.7-.7 2.6-.3" />,
+  timer: (
+    <>
+      <circle cx="12" cy="13.5" r="7" />
+      <path d="M12 13.5V10M10 3h4M18.5 6.5l1.2-1.2" />
+    </>
+  ),
+  ban: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M6 6l12 12" />
+    </>
+  ),
+  film: (
+    <>
+      <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
+      <path d="M3.5 9h17M3.5 15h17M8 5v4M12 5v4M16 5v4M8 15v4M12 15v4M16 15v4" />
+    </>
+  ),
 }
 
 export function Icon({ name, size = 22 }: { name: IconName; size?: number }) {

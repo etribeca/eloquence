@@ -1,6 +1,6 @@
 // Progression enregistrée dans l'iPad (localStorage), jamais ailleurs.
 
-export type SessionType = 'reading' | 'twister' | 'pitch'
+export type SessionType = 'reading' | 'twister' | 'pitch' | 'vario' | 'mirror' | 'dub' | 'minute' | 'taboo' | 'trailer' | 'emotions'
 
 export interface SessionRecord {
   id: string
@@ -14,6 +14,8 @@ export interface SessionRecord {
   durationSec: number
   fillers?: number
   ideas?: { said: number; total: number; inOrder: boolean }
+  /** Résumé court pour l'historique (« 5/7 vitesses », « ★★☆ »…). */
+  detail?: string
   xp: number
 }
 
@@ -140,6 +142,13 @@ export const BADGES: BadgeDef[] = [
   { id: 'streak7', name: 'Inarrêtable', hint: 'S’entraîner 7 jours d’affilée', glyph: '★' },
   { id: 'explorer', name: 'Exploratrice', hint: 'Lire 5 textes différents', glyph: '✧' },
   { id: 'marathon', name: 'Marathon', hint: 'Faire 25 séances', glyph: '∞' },
+  { id: 'gearbox', name: 'Boîte de vitesses', hint: 'Réussir toutes les vitesses d’un texte Vario Speed', glyph: '⚙' },
+  { id: 'mirror', name: 'Face au miroir', hint: 'Parler une minute librement sans tunnel', glyph: '◎' },
+  { id: 'dubber', name: 'Doubleuse', hint: 'Être synchro sur toutes tes répliques d’une scène', glyph: '▶' },
+  { id: 'minute', name: 'Une minute pile', hint: 'Tenir 60 secondes sans aucune faute', glyph: '◷' },
+  { id: 'velvet', name: 'Langue de velours', hint: 'Trois cartes Mot interdit sans un seul buzz', glyph: '✕' },
+  { id: 'teaser', name: 'Suspense', hint: 'Une bande-annonce avec les trois temps dans l’ordre', glyph: '▣' },
+  { id: 'chameleon', name: 'Caméléon', hint: 'Réussir les quatre émotions sur une même réplique', glyph: '◈' },
 ]
 
 export function badgeById(id: string): BadgeDef | undefined {
@@ -150,8 +159,11 @@ export function inTargetZone(wpm: number, target: number): boolean {
   return wpm >= target - 20 && wpm <= target + 18
 }
 
-/** Ajoute une séance, attribue l'XP et renvoie les nouveaux badges. */
-export function recordSession(p: Progress, s: SessionRecord): { progress: Progress; newBadges: BadgeDef[] } {
+/**
+ * Ajoute une séance, attribue l'XP et renvoie les nouveaux badges.
+ * `extra` : badges propres à un jeu, décidés par l'écran du jeu.
+ */
+export function recordSession(p: Progress, s: SessionRecord, extra: string[] = []): { progress: Progress; newBadges: BadgeDef[] } {
   const sessions = [...p.sessions, s]
   const badges = { ...p.badges }
   const earned: string[] = []
@@ -174,6 +186,7 @@ export function recordSession(p: Progress, s: SessionRecord): { progress: Progre
   give('streak7', st >= 7)
   give('explorer', new Set(sessions.filter((x) => x.type === 'reading').map((x) => x.refId)).size >= 5)
   give('marathon', sessions.length >= 25)
+  extra.forEach((id) => give(id, !!badgeById(id)))
 
   const bonus = earned.length * 25
   const progress = { ...p, sessions, badges, xp: p.xp + s.xp + bonus }
